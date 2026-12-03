@@ -10,7 +10,7 @@
  */
 import "./setup";
 import { startDemoWorker } from "./msw";
-import { startAutoplay, installResizeReporter, type AutoplayContext } from "./autoplay";
+import { startAutoplay, installResizeReporter, waitFor, type AutoplayContext } from "./autoplay";
 import { RANDOM_DEMO_GAMES } from "./fixtures/game";
 import App from "@/App";
 import { createRoot } from "react-dom/client";
@@ -78,29 +78,43 @@ async function prepareDemoSession(): Promise<PreparedSession> {
 const autoplayParam = new URLSearchParams(window.location.search).get("autoplay");
 const autoplayEnabled = autoplayParam !== "0";
 
+function postDemoMessage(type: "ready" | "boot-error", message?: string): void {
+  if (window === window.parent) return;
+  window.parent.postMessage({ source: "enpassant-demo", type, message }, "*");
+}
+
 const container = document.getElementById("app");
 if (!container) {
+  postDemoMessage("boot-error", "Demo entry: #app root not found");
   throw new Error("Demo entry: #app root not found");
 }
 
-void startDemoWorker().then(async () => {
-  const session = await prepareDemoSession();
+void startDemoWorker()
+  .then(async () => {
+    const session = await prepareDemoSession();
 
-  const root = createRoot(container);
-  root.render(<App />);
+    const root = createRoot(container);
+    root.render(<App />);
 
-  installResizeReporter();
+    installResizeReporter();
+    await waitFor(() => document.querySelector("cg-container") !== null, 20000);
+    postDemoMessage("ready");
 
-  const context: AutoplayContext = {
-    file: session.file,
-    moves: session.moves,
-  };
-  const { stop } = startAutoplay({ enabled: autoplayEnabled, context });
+    const context: AutoplayContext = {
+      file: session.file,
+      moves: session.moves,
+    };
+    const { stop } = startAutoplay({ enabled: autoplayEnabled, context });
 
-  window.addEventListener("unload", stop);
+    window.addEventListener("unload", stop);
 
-  // Debug handle: allow embedding pages to stop the tour
-  (window as unknown as Record<string, unknown>).__enpassantDemo = {
-    stopAutoplay: stop,
-  };
-});
+    // Debug handle: allow embedding pages to stop the tour
+    (window as unknown as Record<string, unknown>).__enpassantDemo = {
+      stopAutoplay: stop,
+    };
+  })
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[demo] boot failed:", error);
+    postDemoMessage("boot-error", message);
+  });

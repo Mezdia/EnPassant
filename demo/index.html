@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-enpassant-demo>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -14,6 +14,14 @@
       }
       #app {
         min-height: 100%;
+      }
+      /* Native window controls are no-ops in the browser embed. */
+      [data-enpassant-demo] [data-tauri-drag-region] > .mantine-Center-root {
+        display: none !important;
+      }
+      [data-enpassant-demo] :focus-visible {
+        outline: 2px solid #4c8dff;
+        outline-offset: 2px;
       }
     </style>
   </head>

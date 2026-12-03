@@ -1,3 +1,4 @@
+import posthog from "posthog-js";
 import { setDemoPlatform, type DemoPlatform } from "./tauri/mock";
 
 const MOBILE_BREAKPOINT = 767;
@@ -55,6 +56,21 @@ function seedLocalStorage(): void {
 /** Short-circuit analytics requests (posthog) so nothing leaves the page. */
 function installAnalyticsGuard(): void {
     const isAnalytics = (url: string) => /(^|\.)posthog\.com\//.test(url);
+
+    // Remote flags load config.js with a script tag, outside fetch/XHR guards.
+    // Disable that loader and opt out before the real App initializes Posthog.
+    const originalInit = posthog.init.bind(posthog);
+    posthog.init = (token, config, name) =>
+        originalInit(
+            token,
+            {
+                ...config,
+                advanced_disable_flags: true,
+                disable_external_dependency_loading: true,
+                opt_out_capturing_by_default: true,
+            },
+            name,
+        );
 
     const nativeFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {

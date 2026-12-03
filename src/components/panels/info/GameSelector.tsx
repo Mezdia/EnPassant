@@ -38,11 +38,16 @@ export default function GameSelector({
   const loadMoreRows = useCallback(
     async (startIndex: number, stopIndex: number) => {
       const data = unwrap(await commands.readGames(path, startIndex, stopIndex));
+      const loadedGames = await Promise.all(
+        data.map(async (game, index) => {
+          const { headers } = await parsePGN(game);
+          return [startIndex + index, getGameName(headers)] as const;
+        }),
+      );
       const newGames = new Map(games);
-      data.forEach(async (game, index) => {
-        const { headers } = await parsePGN(game);
-        newGames.set(startIndex + index, getGameName(headers));
-      });
+      for (const [index, name] of loadedGames) {
+        newGames.set(index, name);
+      }
       setGames(newGames);
     },
     [games, path, setGames],

@@ -302,7 +302,9 @@ live contract.
 - `.github/workflows/demo.yml` — on every push to `master` it builds the demo
   and force-pushes `dist-demo` to the **`demo-build`** branch. The branch root
   is the flattened `dist-demo/demo/` bundle (`index.html`, `assets/`,
-  `mockServiceWorker.js`) plus `pieces/` and `board/`; the built `index.html`
+  `mockServiceWorker.js`) plus `pieces/`, `board/`, `logo.png`, and
+  `chesscom.png` (the app shell references the last two at absolute root
+  paths); the built `index.html`
   links its assets as `../demo/assets/…`, so the bundle only loads when it is
   mounted under a `/demo/` path (as the website does). The website fetches this
   branch. **Changing the branch layout breaks it.**
@@ -327,15 +329,19 @@ live contract.
 4. **No real network**: analytics (posthog) is blocked by the inline guard in
    `src/demo/bootstrap.ts`. MSW is dev-only because service workers cannot run
    in cross-origin iframes — don't move interception to MSW.
-5. **Random default game**: `sessionStorage` is cleared at boot and a random
-   game from `RANDOM_DEMO_GAMES` (`src/demo/fixtures/game.ts`) opens in the
-   analysis tab. Keep this behavior.
+5. **Random default game**: demo-owned `sessionStorage` is cleared at boot
+   and a random game from `RANDOM_DEMO_GAMES` (`src/demo/fixtures/game.ts`)
+   opens in the analysis tab. Keep this behavior.
 6. **Autoplay resilience**: steps in `src/demo/autoplay.ts` are best-effort
    (a failing step must skip, never crash the tour). Chessground only accepts
    trusted input — the autoplay must navigate via the move list, not board
    drags.
 7. **CI stability**: `pnpm build:demo`, `pnpm lint:ci`, and `pnpm test` must
    stay green.
+8. **Host storage isolation**: `src/demo/storage.ts` must namespace every
+   demo read/write/clear. Never use unscoped storage in the same-origin embed
+   or delete the host website's keys. `ready`/`boot-error` messages must keep
+   the existing `enpassant-demo` source tag.
 
 ### Safe development (encouraged)
 

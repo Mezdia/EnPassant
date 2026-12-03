@@ -4,9 +4,9 @@
 #
 # The branch keeps ONLY the built artifact at its root (index.html, assets/,
 # pieces/, board/, ...) so it can be served directly by any static host —
-# including the enpassant.ir build pipeline, which fetches it as the fallback
-# source, and CDN mirrors like jsdelivr (https://cdn.jsdelivr.net/gh/Mezdia/
-# EnPassant@demo-build/index.html).
+# including the enpassant.ir build pipeline, which fetches it as the demo
+# source. Note: CDN mirrors such as jsDelivr serve the HTML as text/plain and
+# cannot execute the app, so the website does not use them as a fallback.
 #
 # Uses the workflow's GITHUB_TOKEN (contents: write), no extra secrets needed.
 set -euo pipefail
@@ -32,6 +32,8 @@ git rm -rq --ignore-unmatch . 2>/dev/null || true
 cp -r dist-demo/demo/. .
 cp -r dist-demo/pieces .
 cp -r dist-demo/board .
+# The real app shell also references these public assets at absolute root paths.
+cp dist-demo/logo.png dist-demo/chesscom.png .
 
 git add -A
 if git diff --cached --quiet; then

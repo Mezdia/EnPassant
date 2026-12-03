@@ -1,5 +1,6 @@
 import { handleFixtureRequest, type FixtureResponse } from "@/demo/fixtures/http";
 import { DEMO_GAME_PGN, SECOND_DEMO_GAME_PGN, THIRD_DEMO_GAME_PGN } from "@/demo/fixtures/game";
+import { findOpeningByFen, findOpeningByName, searchOpenings } from "@/demo/fixtures/openings";
 import type { GameConfig, GameStatus, GameState } from "@/bindings";
 
 /**
@@ -241,10 +242,6 @@ function handleHttpFetch(clientConfig: {
 // tauri-specta commands (see src/bindings/generated.ts)
 // ---------------------------------------------------------------------------
 
-function err(message: string) {
-    return { status: "error" as const, error: message };
-}
-
 // --- local game sessions (Play screen) ---
 //
 // The real backend owns the clock and move legality. The demo only needs a
@@ -293,7 +290,7 @@ const SEEDED_ENGINES = JSON.stringify(
         {
             type: "lichess",
             id: "lichess-cloud-eval",
-            name: "Lichess Cloud Eval",
+            name: "Sample engine (local)",
             url: "https://lichess.org/api",
             loaded: true,
             go: { t: "Infinite" },
@@ -437,6 +434,8 @@ function invoke(
         // --- core / app / os ---
         case "app|version":
             return Promise.resolve("0.15.0-demo");
+        case "app|tauri_version":
+            return Promise.resolve("2.10.0");
         case "os|platform":
             return Promise.resolve(platformOverride);
         case "os|locale":
@@ -918,7 +917,8 @@ function invoke(
             return Promise.resolve(16384);
 
         case "get_sound_server_port":
-            return Promise.resolve(0);
+            // Port zero makes the Linux sound client request an invalid URL.
+            return Promise.reject("The native sound server is unavailable in the browser demo");
 
         case "file_exists": {
             const path = String(payload.path);
@@ -926,12 +926,12 @@ function invoke(
         }
 
         case "count_pgn_games": {
-            const path = String(payload.path);
+            const path = String(payload.file);
             return Promise.resolve(readFile(path) ? 1 : 0);
         }
 
         case "read_games": {
-            const path = String(payload.path);
+            const path = String(payload.file);
             const entry = readFile(path);
             const pgn = entry ? new TextDecoder().decode(entry) : DEMO_GAME_PGN;
             return Promise.resolve([pgn]);
@@ -965,11 +965,28 @@ function invoke(
         case "export_to_pgn":
             return Promise.resolve("");
 
-        case "get_opening_from_fen":
-        case "get_opening_from_fens":
-        case "get_opening_from_name":
+        case "get_opening_from_fen": {
+            const opening = findOpeningByFen(String(payload.fen));
+            return opening
+                ? Promise.resolve(opening.name)
+                : Promise.reject("No opening found for the demo position");
+        }
+        case "get_opening_from_fens": {
+            const fens = Array.isArray(payload.fens) ? payload.fens : [];
+            for (const fen of [...fens].reverse()) {
+                const opening = findOpeningByFen(String(fen));
+                if (opening) return Promise.resolve(opening.name);
+            }
+            return Promise.reject("No opening found for the demo position");
+        }
+        case "get_opening_from_name": {
+            const opening = findOpeningByName(String(payload.name));
+            return opening?.pgn
+                ? Promise.resolve(opening.pgn)
+                : Promise.reject("No opening found with that name");
+        }
         case "search_opening_name":
-            return Promise.resolve(null);
+            return Promise.resolve(searchOpenings(String(payload.query)));
 
         case "get_progress":
             return Promise.resolve({ totalGames: 0, elapsedSeconds: 0 });
@@ -978,16 +995,24 @@ function invoke(
             return Promise.resolve(null);
 
         default:
-            return Promise.resolve(err(`Command not available in the demo: ${name}`));
+            // Generated bindings add the Result envelope; rejecting with a string
+            // preserves their normal error path instead of nesting an envelope in data.
+            return Promise.reject(`Command not available in the demo: ${name}`);
     }
 }
 
-function joinPaths(parts: unknown[]): string {
-    const joined = parts
-        .filter((p): p is string => typeof p === "string" && p.length > 0)
-        .map((p) => p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""))
-        .join("/");
-    const first = parts.find((p): p is string => typeof p === "string" && p.length > 0);
+export function joinPaths(parts: unknown[]): string {
+    const resolved: string[] = [];
+    for (const part of parts) {
+        if (typeof part !== "string" || part.length === 0) continue;
+        if (part.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(part)) {
+            // Native path joining discards the base when a later segment is absolute.
+            resolved.length = 0;
+        }
+        resolved.push(part);
+    }
+    const joined = resolved.map((p) => p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")).join("/");
+    const first = resolved[0];
     const absolute =
         first !== undefined && (first.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(first));
     return absolute ? `/${joined}` : joined;

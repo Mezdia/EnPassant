@@ -29,12 +29,14 @@ python3 -m http.server 4173 --directory dist-demo
 | ------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Demo entry          | `src/demo/main.tsx`, `src/demo/setup.ts` | installs the Tauri shim before the App module graph evaluates, picks a random fixture game, opens it in the analysis tab, then renders `<App />` |
 | Environment seeding | `src/demo/bootstrap.ts`                  | en-US, dark theme, telemetry off, directory + recent-file seeds                                                                                  |
+| Storage isolation   | `src/demo/storage.ts`                    | namespaces local/session storage so the same-origin host's existing keys are never read, changed, or cleared                                       |
 | Tauri runtime mock  | `src/demo/tauri/mock.ts`                 | reimplements `window.__TAURI_INTERNALS__` (invoke, events, fs, path, dialogs, menus, window) over an in-memory filesystem                        |
 | HTTP fixtures       | `src/demo/fixtures/http.ts`              | routes every app request (Lichess, Chess.com, ChessDB, enpassant.ir, posthog) to fixture data                                                    |
 | Mini engine         | `src/demo/fixtures/miniEngine.ts`        | a tiny chessops-based evaluator that serves the Lichess "cloud eval" endpoint, so the eval bar shows real computed lines                         |
 | Fixture games       | `src/demo/fixtures/game.ts`              | three demo PGNs (Immortal Game, Opera Game, Game of the Century) — one is picked at random per page load                                         |
 | MSW (dev only)      | `src/demo/msw.ts`                        | intercepts analytics for local dev; the deployed artifact uses the inline guard instead (service workers don't run in cross-origin iframes)      |
 | Autoplay            | `src/demo/autoplay.ts`                   | scripted, human-looking walkthrough driven by real DOM events; aborts on the first trusted `pointerdown`/`click`                                 |
+| Readiness reporting | `src/demo/main.tsx`                      | `ready` after the first usable board and `boot-error` on boot failure, using the validated `enpassant-demo` source tag                          |
 | Height reporting    | `src/demo/autoplay.ts`                   | `postMessage({source:"enpassant-demo", type:"resize", height})` whenever the content resizes                                                     |
 | Router basepath     | `src/App.tsx`                            | derives the router basepath from the page URL so routes work at `/`, `/demo/`, or a CDN prefix                                                   |
 | Mobile preview      | `mobile-preview/index.html`              | dev-only harness at four phone sizes; lives outside `demo/`, so it never ships                                                                   |
@@ -43,8 +45,8 @@ python3 -m http.server 4173 --directory dist-demo
 
 Every page load (refresh included) starts with a **random one of the three
 fixture games already open in the analysis tab** — like a session that was
-left running. `sessionStorage` is cleared at boot so a refresh rolls a new
-game.
+left running. Demo-owned `sessionStorage` is cleared at boot so a refresh
+rolls a new game; existing host website keys remain untouched.
 
 ## Mobile preview
 
@@ -103,6 +105,8 @@ behave identically.
 - **Files screen**: the in-memory filesystem seeds in `src/demo/tauri/mock.ts`
   (`seedFileSystem`).
 - **Cloud eval responses**: extend the routes in `src/demo/fixtures/http.ts`.
+- **Opening names and positions**: edit the deterministic PGN fixtures in
+  `src/demo/fixtures/openings.ts`; their FENs are derived with chessops.
 
 ## Editing the autoplay script
 
@@ -126,8 +130,9 @@ testing.
 `.github/workflows/demo.yml` builds `dist-demo` on every push to `master` and
 runs `.github/scripts/publish-demo.sh`, which force-pushes the bundle to the
 `demo-build` branch: the contents of `dist-demo/demo/` sit at the branch root
-(`index.html`, `assets/`, `mockServiceWorker.js`), next to `pieces/` and
-`board/`.
+(`index.html`, `assets/`, `mockServiceWorker.js`), next to `pieces/`,
+`board/`, `logo.png`, and `chesscom.png`. The website mirrors these assets to
+its root because the real app shell references them at absolute paths.
 
 The built `index.html` links its assets as `../demo/assets/…`, so the bundle is
 only self-consistent when it is mounted under a `/demo/` path — which is what

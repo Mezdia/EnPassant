@@ -113,16 +113,58 @@ function clickText(text: string, root: ParentNode = document): boolean {
     return true;
 }
 
+const FIGURINE_TO_SAN: Record<string, string> = {
+    "♔": "K",
+    "♕": "Q",
+    "♖": "R",
+    "♗": "B",
+    "♘": "N",
+    "♚": "K",
+    "♛": "Q",
+    "♜": "R",
+    "♝": "B",
+    "♞": "N",
+};
+
+export function normalizeSan(san: string): string {
+    return san.replace(/[♔♕♖♗♘♚♛♜♝♞]/g, (piece) => FIGURINE_TO_SAN[piece] ?? piece);
+}
+
 /** Click the n-th mainline move by its SAN text (robust against variations). */
-function clickMainlineMove(ctx: AutoplayContext, index: number): boolean {
+export function clickMainlineMove(ctx: AutoplayContext, index: number): boolean {
     const san = ctx.moves[index];
     if (!san) return false;
-    const cells = [...document.querySelectorAll<HTMLElement>("button")].filter(
-        (b) => (b.textContent ?? "").trim() === san,
+    const cell = [...document.querySelectorAll<HTMLElement>("button")].find(
+        (button) => normalizeSan((button.textContent ?? "").trim()) === normalizeSan(san),
     );
-    const cell = cells[0];
     if (!cell) return false;
     clickElement(cell);
+    return true;
+}
+
+/** File rows open on double-click but are plain divs, not semantic buttons. */
+export function doubleClickFile(file: string): boolean {
+    const label = [...document.querySelectorAll<HTMLElement>("span")].find(
+        (span) => (span.textContent ?? "").trim() === file,
+    );
+    const row = label?.parentElement;
+    if (!row || (row.textContent ?? "").trim() !== file) return false;
+
+    clickElement(row);
+    clickElement(row);
+    const rect = row.getBoundingClientRect();
+    row.dispatchEvent(
+        new MouseEvent("dblclick", {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clientX: rect.left + rect.width / 2,
+            clientY: rect.top + rect.height / 2,
+            detail: 2,
+            button: 0,
+            view: window,
+        }),
+    );
     return true;
 }
 
@@ -158,7 +200,7 @@ async function runStep(
 /** The analysis tab's engine row: the shared container of the controls. */
 function findEngineRow(): HTMLElement | null {
     const textEl = [...document.querySelectorAll<HTMLElement>("*")].find(
-        (el) => (el.textContent ?? "").trim() === "Lichess Cloud Eval",
+        (el) => (el.textContent ?? "").trim() === "Sample engine (local)",
     );
     if (!textEl) return null;
     let container: HTMLElement | null = textEl;
@@ -180,12 +222,13 @@ function buildScenario(): Step[] {
             name: "Wait for the analysis board",
             run: async ({ moves }) => {
                 await waitFor(() => document.querySelector("cg-container") !== null, 20000);
-                const firstSan = moves[Math.min(3, moves.length - 1)];
+                const rawSan = moves[Math.min(3, moves.length - 1)];
+                const firstSan = rawSan !== undefined ? normalizeSan(rawSan) : undefined;
                 await waitFor(
                     () =>
                         firstSan !== undefined &&
                         [...document.querySelectorAll("button")].some(
-                            (b) => (b.textContent ?? "").trim() === firstSan,
+                            (b) => normalizeSan((b.textContent ?? "").trim()) === firstSan,
                         ),
                     15000,
                 );
@@ -344,7 +387,7 @@ function buildScenario(): Step[] {
                 ].filter((name) => !ctx.file.startsWith(name));
                 let clicked = false;
                 for (const target of targets) {
-                    if (clickText(target)) {
+                    if (doubleClickFile(target)) {
                         clicked = true;
                         break;
                     }

@@ -1,6 +1,7 @@
 import { installMockTauri } from "./tauri/mock";
 import { bootstrapDemo } from "./bootstrap";
 import { initDemoI18n } from "./i18n";
+import { installDemoStorage } from "./storage";
 
 /**
  * Side-effect setup module. It must be imported BEFORE the App module graph:
@@ -8,6 +9,10 @@ import { initDemoI18n } from "./i18n";
  * getCurrentWebviewWindow, keybinds' platform()), so the runtime shim and the
  * seeded environment have to be live the moment those modules evaluate.
  */
+
+// Namespace storage before any app module can read or clear it. The embed is
+// same-origin, so unscoped writes would otherwise affect the host website.
+installDemoStorage();
 
 // Normalise the page URL so the router always mounts at "/". The demo can be
 // served as .../index.html (website /demo/, CDN mirrors); pointing the path
@@ -22,8 +27,8 @@ if (window.location.pathname.endsWith("/index.html")) {
     );
 }
 
-// Fresh tab state on every load: main.tsx opens a random fixture game, so a
-// page refresh rolls a new one instead of restoring the previous session.
+// Fresh demo tab state on every load: main.tsx opens a random fixture game.
+// The storage shim limits this clear to demo-owned keys on the shared origin.
 sessionStorage.clear();
 
 bootstrapDemo();
